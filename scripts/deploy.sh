@@ -1,31 +1,39 @@
 #!/bin/sh
-# Copies the extension's runtime files into an installed extension folder,
+# Copies one extension's runtime files into an installed extension folder,
 # on this Mac or on another one over SSH.
 #
-#   scripts/deploy.sh [--dry-run] [TARGET]
+#   scripts/deploy.sh [--dry-run] EXTENSION [TARGET]
 #
-# TARGET is a local path or host:path (path relative to the remote home).
-# Without one, $MUSIC_EXTENSION_DIR is used, then
-# ~/.super.engineering/extensions/music.
+# EXTENSION is a folder in this repo, such as music. TARGET is a local path
+# or host:path (path relative to the remote home). Without one it defaults to
+# ~/.super.engineering/extensions/EXTENSION.
 #
-# Ships extension.json, tsconfig.json, airplay.png, and the top-level .ts
-# files. Leaves everything else in the target alone, including .art/ (the
-# cover cache), except old module files: a .ts or .bak file the repo no
-# longer has is deleted. Before writing anything it checks that the folder is
-# named music and doesn't already hold a different extension.
+# Ships extension.json and the top-level .ts, .json, .png, and .svg files.
+# Leaves everything else in the target alone, including dot-folders such as
+# caches, except old module files: a .ts or .bak file the repo no longer has
+# is deleted. Before writing anything it checks that the folder is named
+# after the extension and doesn't already hold a different one.
 set -eu
+
+usage() { sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 
 dry_run=""
 if [ "${1:-}" = "--dry-run" ] || [ "${1:-}" = "-n" ]; then
   dry_run=1
   shift
 fi
-if [ "$#" -gt 1 ] || [ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ]; then
-  sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'
-  exit 2
-fi
+case "${1:-}" in "" | -h | --help) usage ;; esac
+[ "$#" -le 2 ] || usage
 
-target="${1:-${MUSIC_EXTENSION_DIR:-$HOME/.super.engineering/extensions/music}}"
+repo="$(cd "$(dirname "$0")/.." && pwd)"
+src="$repo/${1%/}"
+[ -f "$src/extension.json" ] || { echo "deploy: no extension.json in $src" >&2; exit 1; }
+
+# The extension id, which is also the name its install folder must have.
+id="$(sed -n 's/.*"id"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$src/extension.json" | head -n 1)"
+[ -n "$id" ] || { echo "deploy: no id in $src/extension.json" >&2; exit 1; }
+
+target="${2:-$HOME/.super.engineering/extensions/$id}"
 
 # host:path is remote unless it starts like a local path.
 case "$target" in
@@ -35,23 +43,21 @@ case "$target" in
 esac
 dir="${dir%/}"
 
-# The folder name is the extension id, so anything else is the wrong folder.
-if [ "$(basename "${dir:-/}")" != "music" ]; then
-  echo "deploy: target folder must be named 'music' (got '${dir:-<empty>}')" >&2
+if [ "$(basename "${dir:-/}")" != "$id" ]; then
+  echo "deploy: target folder must be named '$id' (got '${dir:-<empty>}')" >&2
   exit 1
 fi
 
-repo="$(cd "$(dirname "$0")/.." && pwd)"
-cd "$repo"
+cd "$src"
 
-# Every module except main.ts goes first, then main.ts and extension.json:
-# each write reloads the extension, and the new main.ts must not load before
-# the modules it imports are there.
-modules=""
-for f in *.ts; do
-  [ "$f" = "main.ts" ] || modules="$modules $f"
+# Every file except main.ts and extension.json goes first: each write reloads
+# the extension, and a new main.ts must not load before the modules it
+# imports are there.
+first=""
+for f in *.ts *.json *.png *.svg; do
+  [ -f "$f" ] || continue
+  case "$f" in main.ts | extension.json) ;; *) first="$first $f" ;; esac
 done
-first="$modules airplay.png tsconfig.json"
 last="main.ts extension.json"
 keep="$first $last"
 
@@ -71,17 +77,17 @@ on_target() {
 
 # Prints "installed" when the folder already holds this extension. Only then
 # are old files pruned below; a fresh folder has nothing stale.
-installed="$(on_target "$dir" "$dry_run" <<'EOF'
-dir=$1
+installed="$(on_target "$dir" "$dry_run" "$id" <<'SCRIPT'
+dir=$1 id=$3
 if [ -f "$dir/extension.json" ]; then
-  if ! grep -Eq '"id"[[:space:]]*:[[:space:]]*"music"' "$dir/extension.json"; then
+  if ! grep -Eq "\"id\"[[:space:]]*:[[:space:]]*\"$id\"" "$dir/extension.json"; then
     echo "deploy: $dir holds a different extension; not touching it" >&2
     exit 1
   fi
   echo installed
 fi
 [ -n "$2" ] || mkdir -p "$dir"
-EOF
+SCRIPT
 )"
 
 if [ -n "$host" ]; then dest="$host:$dir/"; else dest="$dir/"; fi
@@ -90,17 +96,13 @@ if [ -n "$host" ]; then dest="$host:$dir/"; else dest="$dir/"; fi
 rsync_flags="-tpv"
 [ -z "$dry_run" ] || rsync_flags="$rsync_flags -n"
 # shellcheck disable=SC2086 # the file lists are meant to split
-rsync $rsync_flags $first "$dest"
+[ -z "$first" ] || rsync $rsync_flags $first "$dest"
 # shellcheck disable=SC2086
 rsync $rsync_flags $last "$dest"
 
-if [ "$installed" != "installed" ]; then
-  echo "deployed to $target${dry_run:+ (dry run)}"
-  exit 0
-fi
-
-# shellcheck disable=SC2086
-on_target "$dir" "$dry_run" $keep <<'EOF'
+if [ "$installed" = "installed" ]; then
+  # shellcheck disable=SC2086
+  on_target "$dir" "$dry_run" $keep <<'SCRIPT'
 dir=$1 dry_run=$2
 shift 2
 [ -d "$dir" ] || exit 0
@@ -110,6 +112,7 @@ for f in *.ts *.bak; do
   case " $* " in *" $f "*) continue ;; esac
   if [ -n "$dry_run" ]; then echo "would remove $f"; else rm -f -- "$f" && echo "removed $f"; fi
 done
-EOF
+SCRIPT
+fi
 
-echo "deployed to $target${dry_run:+ (dry run)}"
+echo "deployed $id to $target${dry_run:+ (dry run)}"
