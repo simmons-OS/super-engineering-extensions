@@ -1,0 +1,30 @@
+{
+  "id": "music",
+  "name": "Music",
+  "description": "Now playing and transport controls for Apple Music.",
+  "version": "1.0.0",
+  "icon": "music",
+  "opens": "sidebar",
+  "permissions": [
+    "exec",
+    "storage"
+  ],
+  "commands": [
+    {
+      "id": "play-pause",
+      "title": "Music: Play/Pause"
+    },
+    {
+      "id": "next",
+      "title": "Music: Next Track"
+    },
+    {
+      "id": "previous",
+      "title": "Music: Previous Track"
+    },
+    {
+      "id": "favorite",
+      "title": "Music: Favorite Current Track"
+    }
+  ]
+}
