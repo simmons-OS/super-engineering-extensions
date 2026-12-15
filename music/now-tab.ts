@@ -71,8 +71,8 @@ export function nowTab(view: MusicView) {
     )
     .child(volumeBar(view.volume, {
       set: (level) => view.changeVolume(level),
-      down: () => view.act("vol-down"),
-      up: () => view.act("vol-up"),
+      down: () => view.changeVolume(view.volume - 10),
+      up: () => view.changeVolume(view.volume + 10),
     }))
     .child(
       h_flex().justify_center().gap(6)

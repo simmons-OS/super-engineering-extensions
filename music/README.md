@@ -4,7 +4,7 @@ A super.engineering extension that puts an Apple Music player in the right sideb
 
 ## Features
 
-- **Now:** cover art and track details, a progress bar, play/pause, previous and next, favorite, volume, shuffle, repeat, and AirPlay output (several speakers at once).
+- **Now:** cover art and track details, a progress bar, play/pause, previous and next, favorite, volume, shuffle, repeat, and AirPlay output (several speakers at once). Playing through the Mac itself, the volume bar is the system volume, so it follows your keyboard keys. With an AirPlay speaker selected, it is Music's own volume, which is what drives AirPlay speakers.
 - **Up Next:** the next five tracks of the current playlist. Click one to play it.
 - **Playlists:** your own playlists with a filter. Double-click a row or press Enter to play it.
 - **Stations:** save Apple Music radio stations by pasting their links, then play them with one click.

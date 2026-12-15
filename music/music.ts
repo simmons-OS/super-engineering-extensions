@@ -43,14 +43,41 @@ export type PlayerState =
       position: number;
     };
 
+// Which volume the bar means. Through the Mac's own speakers, the volume
+// people change (keyboard keys, Control Center) is the system's, so that is the
+// one to show and set. With any AirPlay speaker selected, Music's own volume
+// drives those speakers, so it is the one that matters. Defines useSystem.
+const VOLUME_TARGET = [
+  `set useSystem to true`,
+  `tell application "Music"`,
+  `  try`,
+  `    repeat with k in (get kind of (AirPlay devices whose selected is true))`,
+  `      if (k as string) is not "computer" then set useSystem to false`,
+  `    end repeat`,
+  `  end try`,
+  `end tell`,
+  `if useSystem then`,
+  `  try`,
+  `    if (output volume of (get volume settings)) is missing value then set useSystem to false`,
+  `  on error`,
+  `    set useSystem to false`,
+  `  end try`,
+  `end if`,
+];
+
 // One round trip returns everything the Now tab draws. Checks "is running"
 // first so polling never launches Music by itself.
 const STATE_SCRIPT = [
   `set sep to character id 31`,
   `if application "Music" is not running then return "closed"`,
+  ...VOLUME_TARGET,
+  `if useSystem then`,
+  `  set vol to (output volume of (get volume settings)) as string`,
+  `else`,
+  `  tell application "Music" to set vol to sound volume as string`,
+  `end if`,
   `tell application "Music"`,
   `  set ps to player state as string`,
-  `  set vol to sound volume as string`,
   `  set sh to shuffle enabled as string`,
   `  set rp to song repeat as string`,
   `  try`,
@@ -202,7 +229,13 @@ const PLAY_PLAYLIST_INDEX_SCRIPT = [
 
 const SET_VOLUME_SCRIPT = [
   `on run argv`,
-  `  tell application "Music" to set sound volume to ((item 1 of argv) as integer)`,
+  `  set level to (item 1 of argv) as integer`,
+  ...VOLUME_TARGET.map((line) => `  ${line}`),
+  `  if useSystem then`,
+  `    set volume output volume level`,
+  `  else`,
+  `    tell application "Music" to set sound volume to level`,
+  `  end if`,
   `end run`,
 ];
 
@@ -241,8 +274,6 @@ const ACTIONS: Record<string, string | string[]> = {
   next: NEXT_SCRIPT,
   previous: `tell application "Music" to back track`,
   favorite: `tell application "Music" to set favorited of current track to not (favorited of current track)`,
-  "vol-down": `tell application "Music" to set sound volume to (sound volume - 10)`,
-  "vol-up": `tell application "Music" to set sound volume to (sound volume + 10)`,
   shuffle: `tell application "Music" to set shuffle enabled to not shuffle enabled`,
   "repeat-off": `tell application "Music" to set song repeat to off`,
   "repeat-all": `tell application "Music" to set song repeat to all`,
@@ -250,7 +281,7 @@ const ACTIONS: Record<string, string | string[]> = {
 };
 
 export type Action =
-  | "play-pause" | "next" | "previous" | "favorite" | "vol-down" | "vol-up"
+  | "play-pause" | "next" | "previous" | "favorite"
   | "shuffle" | "repeat-off" | "repeat-all" | "repeat-one";
 
 export function isAction(id: string): id is Action {

@@ -214,6 +214,7 @@ export default class MusicView extends View {
   }
 
   async changeVolume(level: number) {
+    level = Math.max(0, Math.min(100, Math.round(level)));
     this.volume = level;
     await setVolume(level);
     await this.poll();
