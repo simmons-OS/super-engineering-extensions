@@ -213,10 +213,32 @@ const SET_SPEAKER_SCRIPT = [
   `end run`,
 ];
 
-// One-line commands shared by the view's controls and the palette commands.
-const ACTIONS = {
+// Music sometimes ignores `next track` (seen after switching from a radio
+// station to a playlist). When the track doesn't change, play the next track
+// of the current playlist by its index instead. Shuffle has no knowable next
+// track, so it gets no fallback.
+const NEXT_SCRIPT = [
+  `tell application "Music"`,
+  `  set prevId to ""`,
+  `  try`,
+  `    set prevId to persistent ID of current track`,
+  `  end try`,
+  `  next track`,
+  `  if prevId is "" or shuffle enabled then return`,
+  `  delay 0.4`,
+  `  try`,
+  `    if persistent ID of current track is prevId then`,
+  `      set i to index of current track`,
+  `      if i < (count of tracks of current playlist) then play track (i + 1) of current playlist`,
+  `    end if`,
+  `  end try`,
+  `end tell`,
+];
+
+// Commands shared by the view's controls and the palette commands.
+const ACTIONS: Record<string, string | string[]> = {
   "play-pause": `tell application "Music" to playpause`,
-  next: `tell application "Music" to next track`,
+  next: NEXT_SCRIPT,
   previous: `tell application "Music" to back track`,
   favorite: `tell application "Music" to set favorited of current track to not (favorited of current track)`,
   "vol-down": `tell application "Music" to set sound volume to (sound volume - 10)`,
@@ -227,7 +249,9 @@ const ACTIONS = {
   "repeat-one": `tell application "Music" to set song repeat to one`,
 };
 
-export type Action = keyof typeof ACTIONS;
+export type Action =
+  | "play-pause" | "next" | "previous" | "favorite" | "vol-down" | "vol-up"
+  | "shuffle" | "repeat-off" | "repeat-all" | "repeat-one";
 
 export function isAction(id: string): id is Action {
   return Object.prototype.hasOwnProperty.call(ACTIONS, id);
@@ -378,7 +402,8 @@ export async function loadArtwork(cacheDir: string, trackId: string): Promise<{ 
 // Commands
 
 export function runAction(action: Action): Promise<void> {
-  return command(action, [ACTIONS[action]]);
+  const script = ACTIONS[action];
+  return command(action, Array.isArray(script) ? script : [script]);
 }
 
 export function playPlaylist(id: string): Promise<void> {

@@ -21,6 +21,8 @@ import { searchTab } from "./search-tab.ts";
 // closed or unreachable, polling slows down.
 const TICK_MS = 1000;
 const POLL_EVERY = 2;
+// How many polls in a row may come back without a cover before we stop asking.
+const ART_RETRIES = 8;
 const POLL_EVERY_WHEN_DOWN = 5;
 const SPEAKERS_EVERY = 30;
 
@@ -48,6 +50,8 @@ export default class MusicView extends View {
   // covers in place instead of flashing the placeholder.
   artCacheDir = "";
   artTrackId = "";
+  artRetryTrack = ""; // the track artRetries counts for
+  artRetries = 0;
   artFile = ""; // relative to the extension folder, for image()
   artAspect = 1; // height / width
 
@@ -133,17 +137,28 @@ export default class MusicView extends View {
   }
 
   async refreshArtwork(trackId: string) {
+    if (trackId !== this.artRetryTrack) {
+      this.artRetryTrack = trackId;
+      this.artRetries = 0;
+    }
     this.artTrackId = trackId;
     if (!this.artCacheDir) return;
+    let art: { file: string; aspect: number } | null = null;
     try {
-      const art = await loadArtwork(this.artCacheDir, trackId);
-      if (this.artTrackId !== trackId) return; // the track changed meanwhile
-      this.artFile = art ? art.file : "";
-      if (art) this.artAspect = art.aspect;
-      this.notify();
+      art = await loadArtwork(this.artCacheDir, trackId);
     } catch {
-      // No cover is fine; the placeholder stays.
+      // Treated like a missing cover below.
     }
+    if (this.artTrackId !== trackId) return; // the track changed meanwhile
+    this.artFile = art ? art.file : "";
+    if (art) this.artAspect = art.aspect;
+    // Streamed tracks (radio especially) often have no cover for their first
+    // moments. Forget the track so the next few polls ask again.
+    if (!art && this.artRetries < ART_RETRIES) {
+      this.artRetries++;
+      this.artTrackId = "";
+    }
+    this.notify();
   }
 
   async refreshUpNext(key: string) {
