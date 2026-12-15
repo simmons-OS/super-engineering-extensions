@@ -27,7 +27,7 @@ scripts/deploy.sh --dry-run music                              # show what would
 
 The script copies only what the extension needs and leaves the cover cache alone. It also deletes `.ts` and `.bak` files the repo no longer has, so old modules don't linger after an update. Run it again after `git pull` to update.
 
-Then open Music from the app's Extensions menu. It opens as a page of the right sidebar.
+Then open Music from the app's Extensions menu. It opens as a page of the right sidebar. To show it in every project, set its sidebar setting to **Sidebar > Everywhere**. If you opened it in a project before switching, that project shows two Music pages; close the extra one.
 
 Install it in the global folder. The SDK doesn't tell an extension where its own folder is, so the cover cache assumes `~/.super.engineering/extensions/music`. Installed anywhere else, everything works except cover art.
 
